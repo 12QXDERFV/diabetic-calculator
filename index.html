@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DiabeticPro — Интерактивный калькулятор сахара</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .sugar-wave {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320'%3E%3Cpath fill='%23ffffff' fill-opacity='0.1' d='M0,96L48,112C96,128,192,160,288,160C384,160,480,128,576,112C672,96,768,96,864,112C960,128,1056,160,1152,160C1248,160,1344,128,1392,112L1440,96L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z'%3E%3C/path%3E%3C/svg%3E");
+            background-size: cover;
+        }
+        
+        .meter-container {
+            position: relative;
+            width: 280px;
+            height: 140px;
+            margin: 0 auto;
+        }
+        
+        .meter-bg {
+            width: 280px;
+            height: 140px;
+            background: conic-gradient(from 180deg at 50% 100%, 
+                #10b981 0deg, #10b981 60deg, 
+                #f59e0b 60deg, #f59e0b 120deg, 
+                #ef4444 120deg, #ef4444 180deg);
+            border-radius: 140px 140px 0 0;
+            mask: radial-gradient(circle at 50% 100%, transparent 60%, black 61%);
+            -webkit-mask: radial-gradient(circle at 50% 100%, transparent 60%, black 61%);
+        }
+        
+        .meter-needle {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 4px;
+            height: 120px;
+            background: #1f2937;
+            transform-origin: bottom center;
+            transform: translateX(-50%) rotate(-90deg);
+            transition: transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+            border-radius: 2px;
+            z-index: 10;
+        }
+        
+        .meter-center {
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20px;
+            height: 20px;
+            background: #1f2937;
+            border-radius: 50%;
+            z-index: 11;
+        }
+        
+        .input-glow:focus {
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.3);
+        }
+        
+        .result-card {
+            transform: translateY(20px);
+            opacity: 0;
+            transition: all 0.5s ease;
+        }
+        
+        .result-card.visible {
+            transform: translateY(0);
+            opacity: 1;
+        }
+        
+        .pulse-ring {
+            position: absolute;
+            border-radius: 50%;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        
+        .history-item {
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .tab-active {
+            background: white;
+            color: #4f46e5;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        
+        .food-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 0.75rem;
+        }
+        
+        .food-item {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        
+        .food-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .food-item.selected {
+            ring: 2px solid #4f46e5;
+            background: #eef2ff;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <div class="gradient-bg relative overflow-hidden text-white">
+        <div class="container mx-auto px-4 py-8 relative z-10">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-3xl font-bold mb-2">🩸 DiabeticPro</h1>
+                    <p class="text-indigo-100">Профессиональный калькулятор для диабетиков</p>
+                </div>
+                <div class="hidden md:block text-right">
+                    <div class="text-sm opacity-80">Текущее время</div>
+                    <div class="text-xl font-mono" id="clock">00:00</div>
+                </div>
+            </div>
+        </div>
+        <div class="sugar-wave"></div>
+    </div>
+
+    <div class="container mx-auto px-4 py-8 -mt-4 relative z-20">
+        <!-- Navigation Tabs -->
+        <div class="glass-panel rounded-2xl p-2 mb-6 flex flex-wrap gap-2">
+            <button onclick="switchTab('glucose')" id="tab-glucose" class="tab-active flex-1 py-3 px-4 rounded-xl font-medium transition-all text-sm md:text-base">
+                📊 Глюкоза
+            </button>
+            <button onclick="switchTab('homa')" id="tab-homa" class="flex-1 py-3 px-4 rounded-xl font-medium text-gray-600 hover:text-gray-900 transition-all text-sm md:text-base">
+                🔬 HOMA-IR
+            </button>
+            <button onclick="switchTab('carbs')" id="tab-carbs" class="flex-1 py-3 px-4 rounded-xl font-medium text-gray-600 hover:text-gray-900 transition-all text-sm md:text-base">
+                🍽️ Углеводы
+            </button>
+            <button onclick="switchTab('history')" id="tab-history" class="flex-1 py-3 px-4 rounded-xl font-medium text-gray-600 hover:text-gray-900 transition-all text-sm md:text-base">
+                📈 История
+            </button>
+        </div>
+
+        <!-- Tab Content: Glucose -->
+        <div id="content-glucose" class="tab-content">
+            <div class="grid md:grid-cols-2 gap-6">
+                <!-- Input Panel -->
+                <div class="glass-panel rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <span class="w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600">1</span>
+                        Введите показатели
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Уровень глюкозы (ммоль/л)</label>
+                            <input type="number" id="glucose-input" step="0.1" min="0" max="30" 
+                                class="w-full px-4 py-3 rounded-xl border border-gray-200 input-glow focus:outline-none focus:border-indigo-500 text-lg font-mono"
+                                placeholder="Например: 5.5" oninput="calculateGlucose()">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Время измерения</label>
+                            <select id="time-input" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500 bg-white" onchange="calculateGlucose()">
+                                <option value="fasting">Натощак (утро)</option>
+                                <option value="before">До еды</option>
+                                <option value="after1">Через 1 час после еды</option>
+                                <option value="after2">Через 2 часа после еды</option>
+                                <option value="bedtime">Перед сном</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Дополнительно</label>
+                            <div class="flex gap-2">
+                                <button onclick="setGlucose(3.9)" class="flex-1 py-2 px-3 bg-red-50 text-red-600 rounded-lg text-sm font-medium hover:bg-red-100 transition">3.9 ↓</button>
+                                <button onclick="setGlucose(5.5)" class="flex-1 py-2 px-3 bg-green-50 text-green-600 rounded-lg text-sm font-medium hover:bg-green-100 transition">5.5 ✓</button>
+                                <button onclick="setGlucose(7.0)" class="flex-1 py-2 px-3 bg-yellow-50 text-yellow-600 rounded-lg text-sm font-medium hover:bg-yellow-100 transition">7.0 ⚠</button>
+                            </div>
+                        </div>
+
+                        <button onclick="saveMeasurement()" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition shadow-lg shadow-indigo-200">
+                            💾 Сохранить измерение
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Result Panel -->
+                <div class="glass-panel rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <span class="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center text-green-600">2</span>
+                        Результат анализа
+                    </h2>
+
+                    <div class="meter-container mb-6">
+                        <div class="meter-bg"></div>
+                        <div class="meter-needle" id="glucose-needle"></div>
+                        <div class="meter-center"></div>
+                        <div class="absolute bottom-0 left-0 text-xs text-gray-500 transform -translate-x-2 translate-y-6">3</div>
+                        <div class="absolute bottom-0 right-0 text-xs text-gray-500 transform translate-x-2 translate-y-6">15+</div>
+                    </div>
+
+                    <div class="text-center mb-6">
+                        <div class="text-5xl font-bold text-gray-800 mb-1" id="glucose-display">--</div>
+                        <div class="text-gray-500">ммоль/л</div>
+                    </div>
+
+                    <div id="glucose-status" class="result-card p-4 rounded-xl bg-gray-100 text-center">
+                        <div class="text-lg font-semibold text-gray-600">Введите значение</div>
+                    </div>
+
+                    <div class="mt-6 space-y-2 text-sm text-gray-600">
+                        <div class="flex justify-between py-2 border-b border-gray-200">
+                            <span>Конверсия в mg/dL:</span>
+                            <span class="font-mono font-semibold" id="mg-dl-display">--</span>
+                        </div>
+                        <div class="flex justify-between py-2 border-b border-gray-200">
+                            <span>HbA1c (оценка):</span>
+                            <span class="font-mono font-semibold" id="hba1c-estimate">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recommendations -->
+            <div class="mt-6 glass-panel rounded-2xl p-6 shadow-lg result-card" id="recommendations-panel" style="display: none;">
+                <h3 class="text-lg font-bold text-gray-800 mb-4">💡 Рекомендации</h3>
+                <div class="grid md:grid-cols-3 gap-4" id="recommendations-content">
+                    <!-- Dynamic content -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab Content: HOMA-IR -->
+        <div id="content-homa" class="tab-content hidden">
+            <div class="grid md:grid-cols-2 gap-6">
+                <div class="glass-panel rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">🔬 Калькулятор HOMA-IR</h2>
+                    <p class="text-sm text-gray-600 mb-4">Оценка инсулинорезистентности. Требуется анализ крови натощак.</p>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Глюкоза натощак (ммоль/л)</label>
+                            <input type="number" id="homa-glucose" step="0.1" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500" oninput="calculateHOMA()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Инсулин натощак (мкЕд/мл)</label>
+                            <input type="number" id="homa-insulin" step="0.1" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500" oninput="calculateHOMA()">
+                        </div>
+                    </div>
+
+                    <div class="mt-6 p-4 bg-indigo-50 rounded-xl">
+                        <div class="text-sm text-indigo-600 font-medium mb-1">Формула:</div>
+                        <div class="text-xs text-indigo-800 font-mono">(Глюкоза × Инсулин) / 22.5</div>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">Результат</h2>
+                    
+                    <div class="text-center py-8">
+                        <div class="text-6xl font-bold text-indigo-600 mb-2" id="homa-result">--</div>
+                        <div class="text-gray-500 mb-4">Индекс HOMA-IR</div>
+                        <div id="homa-status" class="inline-block px-4 py-2 rounded-full text-sm font-semibold bg-gray-100 text-gray-600">
+                            Введите данные
+                        </div>
+                    </div>
+
+                    <div class="space-y-3 mt-6">
+                        <div class="flex items-center gap-3 p-3 rounded-lg bg-green-50 border border-green-200">
+                            <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                            <div class="flex-1">
+                                <div class="text-sm font-medium text-green-800">&lt; 2.0 — Норма</div>
+                                <div class="text-xs text-green-600">Низкая инсулинорезистентность</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 p-3 rounded-lg bg-yellow-50 border border-yellow-200">
+                            <div class="w-3 h-3 rounded-full bg-yellow-500"></div>
+                            <div class="flex-1">
+                                <div class="text-sm font-medium text-yellow-800">2.0 — 2.9 — Погранично</div>
+                                <div class="text-xs text-yellow-600">Требуется внимание</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 p-3 rounded-lg bg-red-50 border border-red-200">
+                            <div class="w-3 h-3 rounded-full bg-red-500"></div>
+                            <div class="flex-1">
+                                <div class="text-sm font-medium text-red-800">&gt; 2.9 — Высокий риск</div>
+                                <div class="text-xs text-red-600">Выраженная инсулинорезистентность</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab Content: Carbs -->
+        <div id="content-carbs" class="tab-content hidden">
+            <div class="glass-panel rounded-2xl p-6 shadow-lg mb-6">
+                <h2 class="text-xl font-bold text-gray-800 mb-4">🍽️ Калькулятор углеводов и дозировки инсулина</h2>
+                
+                <div class="grid md:grid-cols-3 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Текущий сахар (ммоль/л)</label>
+                        <input type="number" id="carb-current-sugar" step="0.1" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500" placeholder="5.5">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Целевой сахар (ммоль/л)</label>
+                        <input type="number" id="carb-target-sugar" step="0.1" value="5.5" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Коэфф. чувствительности</label>
+                        <input type="number" id="correction-factor" step="0.1" value="1.5" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500" title="Сколько ммоль/л снижает 1 ед инсулина">
+                    </div>
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-sm font-medium text-gray-700 mb-3">Быстрый выбор продуктов (ХЕ)</label>
+                    <div class="food-grid" id="food-grid">
+                        <!-- Generated by JS -->
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Углеводы (г)</label>
+                        <input type="number" id="total-carbs" step="0.1" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500 bg-indigo-50" readonly>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Хлебные единицы (ХЕ)</label>
+                        <input type="number" id="bread-units" step="0.1" class="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-500 bg-indigo-50" readonly>
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-4">
+                    <button onclick="calculateCarbs()" class="py-3 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 transition">
+                        Рассчитать дозу
+                    </button>
+                    <button onclick="resetCarbs()" class="py-3 bg-gray-200 text-gray-700 rounded-xl font-medium hover:bg-gray-300 transition">
+                        Сбросить
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-6" id="carb-result" style="display: none;">
+                <div class="glass-panel rounded-2xl p-6 shadow-lg bg-gradient-to-br from-indigo-500 to-purple-600 text-white">
+                    <h3 class="text-lg font-semibold mb-2">💉 Рекомендуемая доза</h3>
+                    <div class="text-5xl font-bold mb-1" id="insulin-dose">0</div>
+                    <div class="text-indigo-100">единиц инсулина</div>
+                    
+                    <div class="mt-4 pt-4 border-t border-indigo-400">
+                        <div class="text-sm text-indigo-100">
+                            <div class="flex justify-between mb-1">
+                                <span>На углеводы:</span>
+                                <span id="carb-dose">0 ед</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span>Коррекция:</span>
+                                <span id="correction-dose">0 ед</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-6 shadow-lg">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">📋 Детали расчёта</h3>
+                    <div class="space-y-3 text-sm">
+                        <div class="flex justify-between py-2 border-b border-gray-200">
+                            <span class="text-gray-600">Соотношение инсулин/углеводы:</span>
+                            <span class="font-semibold">1:12 (стандарт)</span>
+                        </div>
+                        <div class="flex justify-between py-2 border-b border-gray-200">
+                            <span class="text-gray-600">Разница с целевым:</span>
+                            <span class="font-semibold" id="sugar-diff">0 ммоль/л</span>
+                        </div>
+                        <div class="flex justify-between py-2 border-b border-gray-200">
+                            <span class="text-gray-600">Время приёма:</span>
+                            <span class="font-semibold" id="meal-time">--</span>
+                        </div>
+                    </div>
+                    <div class="mt-4 p-3 bg-yellow-50 rounded-lg text-xs text-yellow-800">
+                        ⚠️ Это ориентировочный расчёт. Всегда консультируйтесь с эндокринологом!
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab Content: History -->
+        <div id="content-history" class="tab-content hidden">
+            <div class="glass-panel rounded-2xl p-6 shadow-lg">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">📈 История измерений</h2>
+                    <button onclick="clearHistory()" class="text-sm text-red-600 hover:text-red-700 font-medium">Очистить историю</button>
+                </div>
+
+                <div class="mb-6 h-64">
+                    <canvas id="historyChart"></canvas>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="border-b border-gray-200">
+                                <th class="pb-3 text-sm font-semibold text-gray-600">Дата/время</th>
+                                <th class="pb-3 text-sm font-semibold text-gray-600">Значение</th>
+                                <th class="pb-3 text-sm font-semibold text-gray-600">Статус</th>
+                                <th class="pb-3 text-sm font-semibold text-gray-600">Контекст</th>
+                                <th class="pb-3 text-sm font-semibold text-gray-600">Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body">
+                            <!-- Dynamic content -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="empty-history" class="text-center py-12 text-gray-400">
+                    <div class="text-4xl mb-2">📭</div>
+                    <div>История пуста. Сохраните первое измерение!</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+        <div class="bg-gray-800 text-white px-6 py-3 rounded-xl shadow-lg flex items-center gap-2">
+            <span id="toast-icon">✓</span>
+            <span id="toast-message">Сохранено!</span>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let measurements = JSON.parse(localStorage.getItem('glucoseMeasurements')) || [];
+        let selectedFoods = new Set();
+        let chartInstance = null;
+
+        // Food database
+        const foods = [
+            { id: 1, name: 'Хлеб белый', carbs: 12, icon: '🍞', unit: '1 ломтик' },
+            { id: 2, name: 'Рис варёный', carbs: 15, icon: '🍚', unit: '100г' },
+            { id: 3, name: 'Гречка', carbs: 14, icon: '🌾', unit: '100г' },
+            { id: 4, name: 'Картофель', carbs: 12, icon: '🥔', unit: '100г' },
+            { id: 5, name: 'Яблоко', carbs: 10, icon: '🍎', unit: '1 среднее' },
+            { id: 6, name: 'Банан', carbs: 15, icon: '🍌', unit: '1 средний' },
+            { id: 7, name: 'Макароны', carbs: 20, icon: '🍝', unit: '100г' },
+            { id: 8, name: 'Молоко', carbs: 5, icon: '🥛', unit: '200мл' },
+            { id: 9, name: 'Йогурт', carbs: 7, icon: '🥣', unit: '150г' },
+            { id: 10, name: 'Овсянка', carbs: 10, icon: '🥣', unit: '100г' },
+            { id: 11, name: 'Мед', carbs: 17, icon: '🍯', unit: '1 ст.л.' },
+            { id: 12, name: 'Шоколад', carbs: 15, icon: '🍫', unit: '1 плитка' }
+        ];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            updateClock();
+            setInterval(updateClock, 1000);
+            renderFoodGrid();
+            updateHistoryTable();
+            initChart();
+        });
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function switchTab(tabName) {
+            // Hide all contents
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`content-${tabName}`).classList.remove('hidden');
+            
+            // Update buttons
+            document.querySelectorAll('[id^="tab-"]').forEach(el => {
+                el.classList.remove('tab-active');
+                el.classList.add('text-gray-600');
+            });
+            document.getElementById(`tab-${tabName}`).classList.add('tab-active');
+            document.getElementById(`tab-${tabName}`).classList.remove('text-gray-600');
+
+            if (tabName === 'history') {
+                updateHistoryTable();
+                updateChart();
+            }
+        }
+
+        function setGlucose(value) {
+            document.getElementById('glucose-input').value = value;
+            calculateGlucose();
+        }
+
+        function calculateGlucose() {
+            const value = parseFloat(document.getElementById('glucose-input').value);
+            const time = document.getElementById('time-input').value;
+            
+            if (isNaN(value)) {
+                document.getElementById('glucose-display').textContent = '--';
+                document.getElementById('glucose-needle').style.transform = 'translateX(-50%) rotate(-90deg)';
+                document.getElementById('glucose-status').className = 'result-card p-4 rounded-xl bg-gray-100 text-center';
+                document.getElementById('glucose-status').innerHTML = '<div class="text-lg font-semibold text-gray-600">Введите значение</div>';
+                document.getElementById('recommendations-panel').style.display = 'none';
+                return;
+            }
+
+            // Update display
+            document.getElementById('glucose-display').textContent = value.toFixed(1);
+            
+            // Convert to mg/dL
+            const mgDl = (value * 18).toFixed(0);
+            document.getElementById('mg-dl-display').textContent = `${mgDl} mg/dL`;
+            
+            // Estimate HbA1c (rough formula)
+            const hba1c = ((value + 2.59) / 1.59).toFixed(1);
+            document.getElementById('hba1c-estimate').textContent = `${hba1c}%`;
+
+            // Determine status and needle position
+            let status, colorClass, emoji, recommendations;
+            let rotation = -90 + (value / 15) * 180; // Map 0-15 to -90 to 90 degrees
+            rotation = Math.max(-90, Math.min(90, rotation));
+
+            // Define ranges based on time
+            const ranges = {
+                fasting: { low: 3.9, high: 5.5, target: '3.9-5.5' },
+                before: { low: 3.9, high: 6.0, target: '3.9-6.0' },
+                after1: { low: 3.9, high: 8.5, target: '<8.5' },
+                after2: { low: 3.9, high: 7.8, target: '<7.8' },
+                bedtime: { low: 5.0, high: 8.0, target: '5.0-8.0' }
+            };
+
+            const range = ranges[time];
+
+            if (value < 3.9) {
+                status = 'Гипогликемия (низкий сахар)';
+                colorClass = 'bg-red-100 text-red-800 border-red-200';
+                emoji = '⚠️';
+                recommendations = [
+                    { icon: '🍯', title: 'Быстрые углеводы', text: 'Выпейте сок или съешьте 3-4 куска сахара' },
+                    { icon: '📏', title: 'Перепроверьте', text: 'Измерьте снова через 15 минут' },
+                    { icon: '🍞', title: 'Закуска', text: 'После нормализации съешьте что-то с белком' }
+                ];
+            } else if (value > (time === 'after1' ? 8.5 : time === 'after2' ? 7.8 : 6.0)) {
+                status = 'Гипергликемия (высокий сахар)';
+                colorClass = 'bg-orange-100 text-orange-800 border-orange-200';
+                emoji = '⚡';
+                recommendations = [
+                    { icon: '💧', title: 'Выпейте воды', text: '2 стакана чистой воды для разжижения глюкозы' },
+                    { icon: '🚶', title: 'Лёгкая прогулка', text: '10-15 минут ходьбы (если нет кетонов)' },
+                    { icon: '💉', title: 'Коррекция', text: 'Рассчитайте корректирующую дозу инсулина' }
+                ];
+            } else {
+                status = 'Норма';
+                colorClass = 'bg-green-100 text-green-800 border-green-200';
+                emoji = '✅';
+                recommendations = [
+                    { icon: '🎯', title: 'Отлично!', text: 'Сахар в целевом диапазоне' },
+                    { icon: '📝', title: 'Запишите', text: 'Сохраните это измерение для анализа' },
+                    { icon: '🥗', title: 'Продолжайте', text: 'Поддерживайте текущий режим питания' }
+                ];
+            }
+
+            document.getElementById('glucose-needle').style.transform = `translateX(-50%) rotate(${rotation}deg)`;
+            
+            const statusEl = document.getElementById('glucose-status');
+            statusEl.className = `result-card p-4 rounded-xl ${colorClass} border text-center visible`;
+            statusEl.innerHTML = `
+                <div class="text-2xl mb-1">${emoji}</div>
+                <div class="text-lg font-bold">${status}</div>
+                <div class="text-sm mt-1 opacity-80">Целевой диапазон: ${range.target} ммоль/л</div>
+            `;
+
+            // Show recommendations
+            const recPanel = document.getElementById('recommendations-panel');
+            recPanel.style.display = 'block';
+            recPanel.classList.add('visible');
+            
+            document.getElementById('recommendations-content').innerHTML = recommendations.map(rec => `
+                <div class="p-4 bg-white rounded-xl border border-gray-200 shadow-sm">
+                    <div class="text-2xl mb-2">${rec.icon}</div>
+                    <div class="font-semibold text-gray-800 mb-1">${rec.title}</div>
+                    <div class="text-sm text-gray-600">${rec.text}</div>
+                </div>
+            `).join('');
+        }
+
+        function calculateHOMA() {
+            const glucose = parseFloat(document.getElementById('homa-glucose').value);
+            const insulin = parseFloat(document.getElementById('homa-insulin').value);
+
+            if (isNaN(glucose) || isNaN(insulin)) {
+                document.getElementById('homa-result').textContent = '--';
+                document.getElementById('homa-status').className = 'inline-block px-4 py-2 rounded-full text-sm font-semibold bg-gray-100 text-gray-600';
+                document.getElementById('homa-status').textContent = 'Введите данные';
+                return;
+            }
+
+            const homa = (glucose * insulin) / 22.5;
+            const resultEl = document.getElementById('homa-result');
+            resultEl.textContent = homa.toFixed(2);
+
+            const statusEl = document.getElementById('homa-status');
+            if (homa < 2.0) {
+                statusEl.className = 'inline-block px-4 py-2 rounded-full text-sm font-semibold bg-green-100 text-green-800';
+                statusEl.textContent = 'Нормальная чувствительность';
+            } else if (homa < 2.9) {
+                statusEl.className = 'inline-block px-4 py-2 rounded-full text-sm font-semibold bg-yellow-100 text-yellow-800';
+                statusEl.textContent = 'Сниженная чувствительность';
+            } else {
+                statusEl.className = 'inline-block px-4 py-2 rounded-full text-sm font-semibold bg-red-100 text-red-800';
+                statusEl.textContent = 'Инсулинорезистентность';
+            }
+        }
+
+        function renderFoodGrid() {
+            const grid = document.getElementById('food-grid');
+            grid.innerHTML = foods.map(food => `
+                <div class="food-item p-3 bg-white rounded-xl border border-gray-200 text-center" 
+                     onclick="toggleFood(${food.id}, ${food.carbs})" id="food-${food.id}">
+                    <div class="text-2xl mb-1">${food.icon}</div>
+                    <div class="text-xs font-medium text-gray-700">${food.name}</div>
+                    <div class="text-xs text-gray-500">${food.carbs}г углеводов</div>
+                </div>
+            `).join('');
+        }
+
+        function toggleFood(id, carbs) {
+            const el = document.getElementById(`food-${id}`);
+            if (selectedFoods.has(id)) {
+                selectedFoods.delete(id);
+                el.classList.remove('selected');
+            } else {
+                selectedFoods.add(id);
+                el.classList.add('selected');
+            }
+            updateCarbTotals();
+        }
+
+        function updateCarbTotals() {
+            let totalCarbs = 0;
+            selectedFoods.forEach(id => {
+                const food = foods.find(f => f.id === id);
+                if (food) totalCarbs += food.carbs;
+            });
+            
+            document.getElementById('total-carbs').value = totalCarbs;
+            document.getElementById('bread-units').value = (totalCarbs / 12).toFixed(1);
+        }
+
+        function calculateCarbs() {
+            const currentSugar = parseFloat(document.getElementById('carb-current-sugar').value) || 0;
+            const targetSugar = parseFloat(document.getElementById('carb-target-sugar').value) || 5.5;
+            const correctionFactor = parseFloat(document.getElementById('correction-factor').value) || 1.5;
+            const carbs = parseFloat(document.getElementById('total-carbs').value) || 0;
+
+            if (carbs === 0 && currentSugar === 0) {
+                showToast('Введите углеводы или текущий сахар', '⚠️');
+                return;
+            }
+
+            // Carb coverage (1 unit per 12g carbs)
+            const carbDose = carbs / 12;
+            
+            // Correction dose
+            const sugarDiff = currentSugar - targetSugar;
+            const correctionDose = sugarDiff > 0 ? sugarDiff / correctionFactor : 0;
+            
+            const totalDose = carbDose + correctionDose;
+
+            document.getElementById('carb-dose').textContent = `${carbDose.toFixed(1)} ед`;
+            document.getElementById('correction-dose').textContent = `${correctionDose.toFixed(1)} ед`;
+            document.getElementById('insulin-dose').textContent = totalDose.toFixed(1);
+            document.getElementById('sugar-diff').textContent = `${sugarDiff > 0 ? '+' : ''}${sugarDiff.toFixed(1)} ммоль/л`;
+            document.getElementById('meal-time').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+            
+            document.getElementById('carb-result').style.display = 'grid';
+        }
+
+        function resetCarbs() {
+            selectedFoods.clear();
+            document.querySelectorAll('.food-item').forEach(el => el.classList.remove('selected'));
+            document.getElementById('total-carbs').value = '';
+            document.getElementById('bread-units').value = '';
+            document.getElementById('carb-result').style.display = 'none';
+        }
+
+        function saveMeasurement() {
+            const value = parseFloat(document.getElementById('glucose-input').value);
+            if (isNaN(value)) {
+                showToast('Введите значение сахара', '⚠️');
+                return;
+            }
+
+            const time = document.getElementById('time-input').value;
+            const timeLabels = {
+                fasting: 'Натощак',
+                before: 'До еды',
+                after1: 'После еды (1ч)',
+                after2: 'После еды (2ч)',
+                bedtime: 'Перед сном'
+            };
+
+            let status = 'normal';
+            if (value < 3.9) status = 'low';
+            else if (value > 7.8) status = 'high';
+
+            const measurement = {
+                id: Date.now(),
+                value: value,
+                time: timeLabels[time],
+                status: status,
+                timestamp: new Date().toISOString()
+            };
+
+            measurements.unshift(measurement);
+            localStorage.setItem('glucoseMeasurements', JSON.stringify(measurements));
+            
+            showToast('Измерение сохранено!', '✓');
+            updateHistoryTable();
+        }
+
+        function updateHistoryTable() {
+            const tbody = document.getElementById('history-table-body');
+            const emptyState = document.getElementById('empty-history');
+            
+            if (measurements.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.style.display = 'block';
+                return;
+            }
+            
+            emptyState.style.display = 'none';
+            
+            tbody.innerHTML = measurements.slice(0, 20).map(m => {
+                const date = new Date(m.timestamp);
+                const dateStr = date.toLocaleDateString('ru-RU');
+                const timeStr = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                
+                let statusClass = 'bg-green-100 text-green-800';
+                let statusText = 'Норма';
+                if (m.status === 'low') {
+                    statusClass = 'bg-red-100 text-red-800';
+                    statusText = 'Низкий';
+                } else if (m.status === 'high') {
+                    statusClass = 'bg-orange-100 text-orange-800';
+                    statusText = 'Высокий';
+                }
+                
+                return `
+                    <tr class="history-item border-b border-gray-100 hover:bg-gray-50">
+                        <td class="py-3 text-sm text-gray-600">${dateStr} ${timeStr}</td>
+                        <td class="py-3 font-mono font-semibold text-gray-800">${m.value.toFixed(1)}</td>
+                        <td class="py-3"><span class="px-2 py-1 rounded-full text-xs font-medium ${statusClass}">${statusText}</span></td>
+                        <td class="py-3 text-sm text-gray-600">${m.time}</td>
+                        <td class="py-3">
+                            <button onclick="deleteMeasurement(${m.id})" class="text-red-600 hover:text-red-800 text-sm">Удалить</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function deleteMeasurement(id) {
+            measurements = measurements.filter(m => m.id !== id);
+            localStorage.setItem('glucoseMeasurements', JSON.stringify(measurements));
+            updateHistoryTable();
+            updateChart();
+            showToast('Удалено', '🗑️');
+        }
+
+        function clearHistory() {
+            if (confirm('Очистить всю историю?')) {
+                measurements = [];
+                localStorage.removeItem('glucoseMeasurements');
+                updateHistoryTable();
+                updateChart();
+                showToast('История очищена', '🗑️');
+            }
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('historyChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Глюкоза (ммоль/л)',
+                        data: [],
+                        borderColor: '#4f46e5',
+                        backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#4f46e5'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            min: 2,
+                            max: 12,
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+            updateChart();
+        }
+
+        function updateChart() {
+            if (!chartInstance) return;
+            
+            const recent = measurements.slice(0, 10).reverse();
+            chartInstance.data.labels = recent.map(m => {
+                const d = new Date(m.timestamp);
+                return `${d.getDate()}/${d.getMonth()+1} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+            });
+            chartInstance.data.datasets[0].data = recent.map(m => m.value);
+            chartInstance.update();
+        }
+
+        function showToast(message, icon = '✓') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            document.getElementById('toast-icon').textContent = icon;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
